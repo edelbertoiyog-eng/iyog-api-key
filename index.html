@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MapQuest Route Finder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg: #0c0f14;
+      --surface: #13181f;
+      --surface2: #1a2130;
+      --border: rgba(255, 255, 255, 0.07);
+      --border-hover: rgba(255, 255, 255, 0.14);
+      --accent: #3b82f6;
+      --accent-glow: rgba(59, 130, 246, 0.18);
+      --accent2: #06b6d4;
+      --text: #f0f4ff;
+      --text-muted: #7a8ba8;
+      --text-dim: #4a5a70;
+      --success: #10b981;
+      --font: 'DM Sans', sans-serif;
+      --mono: 'DM Mono', monospace;
+      --radius: 14px;
+      --radius-sm: 8px;
+    }
+
+    html,
+    body {
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    body {
+      padding: 0;
+      background-image:
+        radial-gradient(ellipse 80% 50% at 20% -10%, rgba(59, 130, 246, 0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 40% at 80% 110%, rgba(6, 182, 212, 0.06) 0%, transparent 60%);
+    }
+
+    .app {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 32px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* ── Header ── */
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding-bottom: 8px;
+    }
+
+    .header-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .header-icon svg {
+      width: 20px;
+      height: 20px;
+      fill: #fff;
+    }
+
+    .header-text h1 {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .header-text p {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 300;
+    }
+
+    /* ── Route Card ── */
+    .route-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .route-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(59, 130, 246, 0.5), transparent);
+    }
+
+    .route-form {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 12px;
+      align-items: end;
+    }
+
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .input-group label {
+      font-size: 11px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .input-wrapper {
+      position: relative;
+    }
+
+    .input-wrapper svg {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 15px;
+      height: 15px;
+      opacity: 0.4;
+      pointer-events: none;
+    }
+
+    .input-wrapper input {
+      width: 100%;
+      height: 44px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0 14px 0 36px;
+      font-size: 13px;
+      font-family: var(--font);
+      color: var(--text);
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .input-wrapper input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    .input-wrapper input::placeholder {
+      color: var(--text-dim);
+    }
+
+    #routeBtn {
+      height: 44px;
+      padding: 0 20px;
+      border-radius: var(--radius-sm);
+      border: none;
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
+      color: #fff;
+      font-family: var(--font);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: opacity 0.15s, transform 0.15s;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    #routeBtn:hover:not(:disabled) {
+      opacity: 0.88;
+      transform: translateY(-1px);
+    }
+
+    #routeBtn:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    #routeBtn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    #routeBtn svg {
+      width: 15px;
+      height: 15px;
+      fill: #fff;
+    }
+
+    /* ── Stats ── */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .stat {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--text-dim);
+      font-weight: 500;
+    }
+
+    .stat-value {
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: -0.02em;
+      font-family: var(--mono);
+    }
+
+    .stat-value.active {
+      color: var(--accent2);
+    }
+
+    /* ── Tables ── */
+    .tables-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .table-header {
+      padding: 14px 16px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .table-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    .dot-blue {
+      background: var(--accent);
+    }
+
+    .dot-cyan {
+      background: var(--accent2);
+    }
+
+    .table-header span {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 12px;
+    }
+
+    thead th {
+      background: rgba(255, 255, 255, 0.03);
+      padding: 9px 14px;
+      text-align: left;
+      font-size: 10px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-dim);
+      border-bottom: 1px solid var(--border);
+    }
+
+    tbody tr {
+      transition: background 0.1s;
+    }
+
+    tbody tr:hover {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    tbody td {
+      padding: 8px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+      color: var(--text-muted);
+      word-break: break-all;
+      vertical-align: top;
+      font-size: 11px;
+    }
+
+    .field-col {
+      width: 40%;
+      color: var(--text-dim);
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+
+    .placeholder-td {
+      text-align: center;
+      color: var(--text-dim);
+      font-style: italic;
+      padding: 24px 14px !important;
+    }
+
+    /* ── Map Section ── */
+    .map-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .map-section-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .map-section-header-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .map-section-header span {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+    }
+
+    .map-badge {
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: var(--accent-glow);
+      color: var(--accent);
+      border: 1px solid rgba(59, 130, 246, 0.25);
+      font-weight: 500;
+    }
+
+    #mapContainer {
+      height: 420px;
+      background: #0d1520;
+      position: relative;
+    }
+
+    .map-placeholder {
+      height: 420px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: var(--text-dim);
+    }
+
+    .map-placeholder svg {
+      width: 36px;
+      height: 36px;
+      opacity: 0.3;
+    }
+
+    .map-placeholder p {
+      font-size: 13px;
+    }
+
+    /* Leaflet dark override */
+    .leaflet-tile-pane {
+      filter: brightness(0.75) saturate(0.6) hue-rotate(180deg) invert(1);
+    }
+
+    .leaflet-control-attribution {
+      display: none;
+    }
+
+    .leaflet-control-zoom a {
+      background: var(--surface2) !important;
+      color: var(--text-muted) !important;
+      border-color: var(--border) !important;
+    }
+
+    /* custom markers */
+    .map-pin {
+      width: 28px;
+      height: 28px;
+      border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .map-pin-start {
+      background: var(--accent);
+      box-shadow: 0 0 10px rgba(59, 130, 246, 0.6);
+    }
+
+    .map-pin-end {
+      background: var(--accent2);
+      box-shadow: 0 0 10px rgba(6, 182, 212, 0.6);
+    }
+
+    .map-pin span {
+      transform: rotate(45deg);
+      font-size: 11px;
+      color: #fff;
+      font-weight: 600;
+    }
+
+    /* ── Loading overlay ── */
+    .loading-bar {
+      height: 2px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 0%;
+      transition: width 0.4s ease;
+      z-index: 9999;
+      border-radius: 0 2px 2px 0;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 900px) {
+      .route-form {
+        grid-template-columns: 1fr;
+      }
+
+      #routeBtn {
+        width: 100%;
+        justify-content: center;
+      }
+
+      .stats-row {
+        grid-template-columns: 1fr 1fr 1fr;
+      }
+
+      .tables-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .app {
+        padding: 16px 12px;
+      }
+
+      .stats-row {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="loading-bar" id="loadingBar"></div>
+
+  <div class="app">
+
+    <!-- Header -->
+    <div class="header">
+      <div class="header-icon">
+        <svg viewBox="0 0 24 24">
+          <path
+            d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
+        </svg>
+      </div>
+      <div class="header-text">
+        <h1>Route Finder</h1>
+      </div>
+    </div>
+
+    <!-- Route Card -->
+    <div class="route-card">
+      <div class="route-form">
+        <div class="input-group">
+          <label for="startLocation">Starting Point</label>
+          <div class="input-wrapper">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2a10 10 0 100 20A10 10 0 0012 2zm0 18a8 8 0 110-16 8 8 0 010 16z" opacity=".3" />
+            </svg>
+            <input type="text" id="startLocation" placeholder="Enter starting location" value="Labuyo, Tangub City">
+          </div>
+        </div>
+        <div class="input-group">
+          <label for="endLocation">Destination</label>
+          <div class="input-wrapper">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
+            </svg>
+            <input type="text" id="endLocation" placeholder="Enter destination" value="Garang, Tangub City">
+          </div>
+        </div>
+        <button id="routeBtn" type="button">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M21.71 11.29l-9-9a1 1 0 00-1.42 0l-9 9a1 1 0 000 1.42l9 9a1 1 0 001.42 0l9-9a1 1 0 000-1.42zM14 14.5V12h-4v3H8v-4a1 1 0 011-1h5V7.5l3.5 3.5-3.5 3.5z" />
+          </svg>
+          Get Route
+        </button>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat">
+          <span class="stat-label">Distance</span>
+          <span class="stat-value" id="distanceValue">—</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Est. Travel Time</span>
+          <span class="stat-value" id="estimatedValue">—</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Formatted Time</span>
+          <span class="stat-value" id="formattedValue">—</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tables -->
+    <div class="tables-row">
+      <div class="table-card">
+        <div class="table-header">
+          <span class="table-dot dot-blue"></span>
+          <span>Request Inputs</span>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Field</th>
+                <th>Value</th>
+              </tr>
+            </thead>
+            <tbody id="inputTableBody">
+              <tr>
+                <td class="placeholder-td" colspan="2">Run a route to populate inputs.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="table-card">
+        <div class="table-header">
+          <span class="table-dot dot-cyan"></span>
+          <span>Response Outputs</span>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Field</th>
+                <th>Value</th>
+              </tr>
+            </thead>
+            <tbody id="outputTableBody">
+              <tr>
+                <td class="placeholder-td" colspan="2">Run a route to populate outputs.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Map -->
+    <div class="map-section">
+      <div class="map-section-header">
+        <div class="map-section-header-left">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="var(--accent2)">
+            <path
+              d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z" />
+          </svg>
+          <span>Route Map</span>
+        </div>
+        <span class="map-badge" id="mapBadge">Waiting for route</span>
+      </div>
+      <div id="mapContainer">
+        <div class="map-placeholder" id="mapPlaceholder">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path
+              d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z" />
+          </svg>
+          <p>Submit a route request to see the map</p>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const API_KEY = "DNErdWiKoTUkhhHxeXf2TZWlzj5B0pT8";
+    let leafletMap = null;
+    let routeLayer = null;
+    let markersLayer = null;
+
+    function escapeHtml(v) {
+      return String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+    }
+
+    function setTableRows(id, rows) {
+      const tb = document.getElementById(id);
+      if (!rows.length) { tb.innerHTML = '<tr><td class="placeholder-td" colspan="2">No data.</td></tr>'; return; }
+      tb.innerHTML = rows.map(([f, v]) => `<tr><td class="field-col">${escapeHtml(f)}</td><td>${escapeHtml(v)}</td></tr>`).join("");
+    }
+
+    function maskKey(k) { return k && k.length > 6 ? `${k.slice(0, 4)}...${k.slice(-4)}` : "******"; }
+
+    function formatCompact(s) {
+      if (typeof s !== "number" || isNaN(s)) return "—";
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+      return h > 0 ? `${h}h ${m}m` : `${m}m`;
+    }
+
+    function formatClock(s) {
+      if (typeof s !== "number" || isNaN(s)) return "—";
+      return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map(n => String(n).padStart(2, "0")).join(":");
+    }
+
+    function buildInputRows(start, end, url) {
+      return [
+        ["endpoint", "https://www.mapquestapi.com/directions/v2/route"],
+        ["key", maskKey(API_KEY)],
+        ["from", start], ["to", end],
+        ["outFormat", "json"], ["ambiguities", "ignore"],
+        ["routeType", "fastest"], ["doReverseGeocode", "false"],
+        ["enhancedNarrative", "false"], ["avoidTimedConditions", "false"],
+        ["fullRequestUrl", url]
+      ];
+    }
+
+    function buildOutputRows(data) {
+      const route = data.route || {};
+      const leg = route.legs?.[0] ?? null;
+      const maneuvers = leg?.maneuvers ?? [];
+      const rows = [
+        ["info.statuscode", data.info?.statuscode ?? "—"],
+        ["info.messages", data.info?.messages?.join(" | ") || "None"],
+        ["route.distance_miles", typeof route.distance === "number" ? route.distance.toFixed(3) : "—"],
+        ["route.formattedTime", route.formattedTime || "—"],
+        ["route.time_seconds", route.time ?? "—"],
+        ["route.realTime_seconds", route.realTime ?? "—"],
+        ["route.routeType", route.routeType || "—"],
+        ["route.hasHighway", route.hasHighway ?? "—"],
+        ["route.hasTollRoad", route.hasTollRoad ?? "—"],
+        ["route.hasBridge", route.hasBridge ?? "—"],
+        ["route.hasTunnel", route.hasTunnel ?? "—"],
+        ["route.locations_count", Array.isArray(route.locations) ? route.locations.length : 0],
+        ["route.maneuvers_count", maneuvers.length]
+      ];
+      (route.locations || []).forEach((loc, i) => {
+        rows.push([`location[${i + 1}]`, `${loc.adminArea5 || ""}, ${loc.adminArea3 || ""}, ${loc.adminArea1 || ""} | ${loc.latLng?.lat ?? "—"}, ${loc.latLng?.lng ?? "—"}`]);
+      });
+      maneuvers.slice(0, 8).forEach((step, i) => {
+        rows.push([`maneuver[${i + 1}]`, `${step.narrative || "—"} | ${typeof step.distance === "number" ? step.distance.toFixed(4) + " mi" : "—"} | ${formatClock(step.time)}`]);
+      });
+      return rows;
+    }
+
+    function setLoading(pct) {
+      document.getElementById("loadingBar").style.width = pct + "%";
+      if (pct >= 100) setTimeout(() => { document.getElementById("loadingBar").style.width = "0%"; }, 500);
+    }
+
+    function initMap() {
+      const placeholder = document.getElementById("mapPlaceholder");
+      if (placeholder) placeholder.remove();
+      if (!leafletMap) {
+        leafletMap = L.map("mapContainer", { zoomControl: true, attributionControl: false });
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18 }).addTo(leafletMap);
+      }
+    }
+
+    function makeMarker(latlng, type, label) {
+      const el = document.createElement("div");
+      el.className = `map-pin map-pin-${type}`;
+      el.innerHTML = `<span>${label}</span>`;
+      return L.marker(latlng, {
+        icon: L.divIcon({ html: el, className: "", iconSize: [28, 28], iconAnchor: [14, 28] })
+      });
+    }
+
+    function renderMapRoute(data) {
+      initMap();
+      if (routeLayer) { leafletMap.removeLayer(routeLayer); routeLayer = null; }
+      if (markersLayer) { leafletMap.removeLayer(markersLayer); markersLayer = null; }
+
+      const route = data.route || {};
+      const legs = route.legs || [];
+      const allCoords = [];
+
+      legs.forEach(leg => {
+        (leg.maneuvers || []).forEach(m => {
+          if (m.startPoint) allCoords.push([m.startPoint.lat, m.startPoint.lng]);
+        });
+      });
+
+      if (allCoords.length < 2) return;
+
+      routeLayer = L.polyline(allCoords, {
+        color: "#3b82f6",
+        weight: 4,
+        opacity: 0.85,
+        smoothFactor: 1.5
+      }).addTo(leafletMap);
+
+      const locs = route.locations || [];
+      markersLayer = L.layerGroup();
+      if (locs[0]?.latLng) makeMarker([locs[0].latLng.lat, locs[0].latLng.lng], "start", "A").addTo(markersLayer);
+      if (locs[locs.length - 1]?.latLng) makeMarker([locs[locs.length - 1].latLng.lat, locs[locs.length - 1].latLng.lng], "end", "B").addTo(markersLayer);
+      markersLayer.addTo(leafletMap);
+
+      leafletMap.fitBounds(routeLayer.getBounds(), { padding: [40, 40] });
+      document.getElementById("mapBadge").textContent = "Route loaded";
+      document.getElementById("mapBadge").style.background = "rgba(16,185,129,0.15)";
+      document.getElementById("mapBadge").style.color = "#10b981";
+      document.getElementById("mapBadge").style.borderColor = "rgba(16,185,129,0.3)";
+    }
+
+    async function getRoute() {
+      const start = document.getElementById("startLocation").value.trim();
+      const end = document.getElementById("endLocation").value.trim();
+      const btn = document.getElementById("routeBtn");
+      if (!start || !end) { alert("Please enter both locations."); return; }
+
+      const url = `https://www.mapquestapi.com/directions/v2/route?key=${API_KEY}&from=${encodeURIComponent(start)}&to=${encodeURIComponent(end)}&outFormat=json&ambiguities=ignore&routeType=fastest&doReverseGeocode=false&enhancedNarrative=false&avoidTimedConditions=false`;
+      btn.disabled = true;
+      btn.innerHTML = `<svg viewBox="0 0 24 24" fill="#fff" style="width:15px;height:15px;animation:spin 1s linear infinite"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg> Loading…`;
+      setLoading(30);
+
+      try {
+        const res = await fetch(url);
+        setLoading(70);
+        const data = await res.json();
+        setLoading(100);
+
+        if (data.info.statuscode === 0) {
+          const r = data.route;
+          document.getElementById("distanceValue").textContent = `${r.distance.toFixed(3)} mi`;
+          document.getElementById("distanceValue").classList.add("active");
+          document.getElementById("estimatedValue").textContent = formatCompact(r.time);
+          document.getElementById("estimatedValue").classList.add("active");
+          document.getElementById("formattedValue").textContent = r.formattedTime || "—";
+          document.getElementById("formattedValue").classList.add("active");
+
+          setTableRows("inputTableBody", buildInputRows(start, end, url));
+          setTableRows("outputTableBody", buildOutputRows(data));
+          renderMapRoute(data);
+        } else {
+          setTableRows("inputTableBody", buildInputRows(start, end, url));
+          setTableRows("outputTableBody", [["info.statuscode", data.info?.statuscode ?? "—"], ["info.messages", data.info?.messages?.join(" | ") || "No details"]]);
+          alert("Could not find route: " + (data.info.messages?.[0] || "Unknown error"));
+        }
+      } catch (e) {
+        console.error(e);
+        alert("Request failed. Check console.");
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<svg viewBox="0 0 24 24" fill="#fff" style="width:15px;height:15px"><path d="M21.71 11.29l-9-9a1 1 0 00-1.42 0l-9 9a1 1 0 000 1.42l9 9a1 1 0 001.42 0l9-9a1 1 0 000-1.42zM14 14.5V12h-4v3H8v-4a1 1 0 011-1h5V7.5l3.5 3.5-3.5 3.5z"/></svg> Get Route`;
+      }
+    }
+
+    document.getElementById("routeBtn").addEventListener("click", getRoute);
+
+    const style = document.createElement("style");
+    style.textContent = "@keyframes spin { to { transform: rotate(360deg); } }";
+    document.head.appendChild(style);
+  </script>
+</body>
+
+</html>
